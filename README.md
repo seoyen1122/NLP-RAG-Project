@@ -178,15 +178,13 @@ Astute-RAG 방식의 장점:
 ---
 
 ## 7. Example Accuracy Table (Replace with real results)
-'''
-| Category       | API-only | Category Prompt | Astute-RAG |
-|----------------|----------|-----------------|------------|
-| Law            | 41%      | 48%             | **62%**    |
-| Philosophy     | 37%      | 42%             | **58%**    |
-| Psychology     | 45%      | 51%             | **63%**    |
-| Business/Econ  | 39%      | 46%             | **59%**    |
-| History        | 33%      | 41%             | **55%**    |
-'''
+
+| Method                  | Accuracy on testset.csv (%) | Accuracy on Random 100 MMLU-Pro Samples (%) |
+|-------------------------|------------------------------|----------------------------------------------|
+| Category-specific Prompt | 80                           | 67                                           |
+| Astute RAG Style        | 80                           | 67                                           |
+
+
 ---
 
 ## 8. Future Work
