@@ -1,235 +1,216 @@
-Ewha + MMLU-Pro RAG Solver (Upstage Solar)
-This repository contains a Colab notebook that builds a Retrieval-Augmented Generation (RAG) pipeline for:
-	1	Korean Ewha University regulations (학칙) QA, and
-	2	MMLU-Pro style English multiple-choice questions in:
-	◦	Law
-	◦	Philosophy
-	◦	Psychology
-	◦	Business / Economics
-	◦	History
-The system uses Upstage Solar models for both embeddings and LLM, combines textbook-like FAISS indices with Wikipedia-based retrieval, and runs majority voting over multiple CoT samples to improve accuracy.
-Main notebook: final_v2.ipynb Colab-friendly PDF export: final_v3.ipynb - Colab.pdf
+# Ewha + MMLU-Pro RAG Solver (Upstage Solar)
 
-1. Features
-1.1 Ewha Regulations (학칙) RAG
-	•	Loads ewha.pdf using UpstageDocumentParseLoader.
-	•	Uses an LLM prompt to reformat the regulations into clean Markdown with:
-	◦	Proper chapter and article headings (e.g., 제1장, 제1조 → #, ##).
-	◦	Separation of main body and 부칙 (addenda).
-	◦	Removal of page numbers and PDF artifacts.
-	•	Splits the Markdown into:
-	◦	Big chunks (chapter-level) and
-	◦	Fine-grained small chunks (article / paragraph level) using MarkdownHeaderTextSplitter + RecursiveCharacterTextSplitter.
-	•	Builds two FAISS indices (big/small) with UpstageEmbeddings("solar-embedding-1-large").
-	•	Wraps them into an EnsembleRetriever with weights [0.3, 0.7] (small chunks weighted higher).
-	•	Defines a RetrievalQA chain (ensemble_qa) with a custom prompt so that Solar-Pro2:
-	◦	Cites relevant regulation articles in the answer.
-	◦	Outputs a single final choice that can be post-processed.
-Ewha questions (in Korean) are solved via:
+Ewha University Regulations(학칙) QA와  
+MMLU-Pro 고난도 객관식 문제 풀이를 위해 설계된  
+**Upstage Solar 기반 Retrieval-Augmented Generation (RAG) 시스템**입니다.
 
-solve_ewha_single(
-    prompt: str,
-    qa_chain=ensemble_qa,
-    n_vote: int = 5
-)
-This function calls the QA chain multiple times and uses majority voting over extracted answers.
+---
 
-1.2 MMLU-Pro Style RAG for 5 Categories
-For English MMLU-Pro style questions, the pipeline has three main stages:
-	1	Category classification + keyword extraction    category, keywords = classify_and_extract_keywords(question_text)
-	2	  
-	◦	Prompt (category_prompt) asks Solar-Pro2 to:
-	▪	Choose one category from: ["law", "psychology", "business", "philosophy", "history"]
-	▪	Return exactly 3 JSON keywords useful for retrieval.
-	◦	Parsed robustly via JSON (with fallback substring parsing).
-	◦	If classification fails, falls back to "history" with default keywords.
-	3	Context construction (Textbook FAISS + Wikipedia)    full_context = build_context_for_solver(question_text, category, keywords)
-	4	  
-	◦	vectorstore[category] is a FAISS index loaded from:    category_index = {
-	◦	  "law":        "./mmlu_category/law",
-	◦	  "psychology": "./mmlu_category/psychology",
-	◦	  "business":   "./mmlu_category/business",
-	◦	  "philosophy": "./mmlu_category/philosophy",
-	◦	  "history":    "./mmlu_category/history",
-	◦	}
-	◦	  
-	◦	TOP_K_TEXTBOOK = 5 textbook chunks are retrieved via similarity search.
-	◦	wikipediaapi is used to fetch short pages for each keyword (up to ~1200 chars per page).
-	◦	The final context is a concatenation of:    === TEXTBOOK CONTEXT (category) ===
-	◦	[Textbook Doc 1] ...
-	◦	...
-	◦	=== WIKIPEDIA CONTEXT (keywords: kw1, kw2, kw3) ===
-	◦	[Wikipedia: Title] ...
-	◦	  
-	5	Category-specific CoT solver    resp = llm_solver.invoke(messages)
-	6	  
-	◦	llm_solver = ChatUpstage(model="solar-pro2", temperature=0.1)
-	◦	Uses different long-form CoT prompts depending on category:
-	▪	solver_prompt_law
-	▪	solver_prompt_philosophy
-	▪	solver_prompt_psychology
-	▪	solver_prompt_business
-	▪	solver_prompt_history
-	◦	Each solver prompt enforces:
-	▪	Prioritize the question text.
-	▪	Extract key clues.
-	▪	Use the context as textbook/Wikipedia support.
-	▪	Compare options carefully.
-	▪	Do a consistency check and output:
-	▪	A reasoning trace
-	▪	A line containing "Final Answer: X" (or similar).
-	◦	The helper solve_mmlu_with_rag_and_wiki(question_text):
-	▪	Runs the classification + context building + solver.
-	▪	Parses the final answer letter from the model output (searching from the bottom for FINAL ANSWER line; falls back to first capital letter if needed).
+## 1. Overview
 
-1.3 Voting and MMLU-Pro Variants
-There are two higher-level solvers for evaluation:
-	•	solve_mmlu_pro1_single(prompt, outer_votes=5)
-	◦	Uses an Astute-RAG-style approach + external context.
-	◦	Runs multiple solver calls and aggregates answers by majority vote.
-	•	solve_mmlu_pro2_single(prompt, outer_votes=5)
-	◦	Uses the category-aware RAG + Wikipedia pipeline described above.
-	◦	Also runs multi-sampling and majority voting.
-The notebook then loops over a test set CSV:
-	•	TESTSET_PATH = "./dataset/testset.csv"
-	•	Expected columns:
-	◦	"prompts" – the question text
-	◦	"answers" – ground-truth answer (for evaluation, outside this notebook’s main export)
-For each row:
-	•	If is_korean(question) → treat as Ewha regulations and solve with solve_ewha_single.
-	•	Else → treat as MMLU-Pro style and:
-	◦	Use solve_mmlu_pro1_single for version 1.
-	◦	Use solve_mmlu_pro2_single for version 2.
-Finally, it writes two prediction CSVs:
-	•	testset_ewha_mmlu1.csv:
-	◦	Original columns + pred_lang (ko/en) + rag_cot_answer from Ewha or MMLU-Pro1.
-	•	testset_ewha_mmlu2.csv:
-	◦	Original columns + pred_lang + rag_cot_answer from Ewha or MMLU-Pro2.
+이 프로젝트는 다음 두 가지 주요 목적을 위해 개발되었습니다.
 
-2. File / Directory Structure (expected)
+### 1) Ewha Regulations (학칙) RAG
+- `ewha.pdf`를 파싱하여 Markdown 형태의 구조화된 문서로 변환
+- 조항 단위로 분리 후 Upstage Embeddings → FAISS 인덱스 구축
+- 사용자 질문에 대해 **근거 조항과 함께 답변 생성**
 
-.
-├── final_v2.ipynb                  # Main Colab-style notebook with full pipeline
-├── final_v3.ipynb - Colab.pdf      # PDF export of the notebook (for reference)
-├── requirements.txt                # Python dependencies (can be generated from imports)
-├── ewha.pdf                        # Ewha University regulations PDF (input)
-├── dataset/
-│   └── testset.csv                 # Testset with 'prompts' and 'answers' columns
-└── mmlu_category/
-    ├── law/                        # FAISS index for law category
-    ├── psychology/
-    ├── business/
-    ├── philosophy/
-    └── history/
-The FAISS directories are expected to contain the index files built beforehand using Upstage embeddings.
+### 2) MMLU-Pro Multi-discipline RAG Solver
+- 법학, 철학, 심리학, 경영·경제, 역사 등 5개 분야 처리
+- Textbook + Wikipedia 기반 RAG
+- Astute-RAG 스타일의 **3-Stage Reasoning Pipeline**
+- Multi-sample CoT + Majority Voting으로 정답 안정화
 
-3. Installation
-Create a fresh virtual environment (optional but recommended):
+---
 
-python -m venv .venv
-source .venv/bin/activate    # on Linux / macOS
-# .venv\Scripts\activate     # on Windows
-Install dependencies:
+## 2. Features
 
-pip install -r requirements.txt
-If you’re running in Colab, the first cell of the notebook already runs:
+### 2.1 Ewha Regulations QA
+- UpstageDocumentParseLoader로 PDF 파싱
+- Solar LLM이 Markdown 구조 정리:
+  - 제1장 → `# Chapter`
+  - 제1조 → `## Article`
+- 장/절/조 단위 재구성
+- 학칙 근거 기반 질의응답 수행
 
+---
+
+### 2.2 MMLU-Pro Solver Pipeline
+
+#### (1) Knowledge Retrieval
+- Source:
+  - Stanford Encyclopedia of Philosophy
+  - OpenStax Psychology / Business
+  - History summaries
+  - Wikipedia (wikipediaapi)
+- Workflow:
+  1. Document load
+  2. Chunking
+  3. Upstage Embeddings
+  4. FAISS index build
+
+---
+
+#### (2) Astute-RAG 3-Stage Reasoning
+
+**Stage 1 – Internal Context Creation**
+- Question에서 3–5개의 Key Clues 추출
+- Retrieval 결과 중 관련성이 높은 문장만 선택해 Internal Context 구성
+
+**Stage 2 – Source-aware Consolidation**
+- Solar LLM이 retrieved evidence를 논리적으로 통합
+- 출처 인식 기반으로 상충되는 증거 조정
+
+**Stage 3 – Final Answering**
+- 보기별 지원/모순 여부 판단
+- Evidence-based scoring
+- 최종 정답 선택
+
+---
+
+#### (3) Multi-sample CoT + Majority Voting
+- 3~5개의 CoT reasoning 샘플 생성
+- 각 샘플의 최종 선택지를 취합
+- 빈도 기반 Majority Voting으로 최종 정답 결정
+
+---
+
+## 3. Project Structure
+
+```
+project/
+│── data/
+│   ├── ewha.pdf
+│   ├── textbooks/
+│   ├── wikipedia_cache/
+│
+│── index/
+│   ├── ewha_faiss/
+│   ├── mmlu_law_faiss/
+│   ├── mmlu_philosophy_faiss/
+│   ├── ...
+│
+│── src/
+│   ├── ewha_preprocess.py
+│   ├── rag_retriever.py
+│   ├── wiki_fetcher.py
+│   ├── mmlu_solver.py
+│   ├── astute_style_prompt.py
+│   ├── voting.py
+│
+│── notebooks/
+│   ├── final_v2.ipynb
+│   ├── final_v3_colab.pdf
+│
+└── README.md
+```
+
+---
+
+## 4. Installation
+
+```bash
 pip install --no-cache-dir "transformers>=4.45.0"
-!pip3 install -qU python-dotenv langchain langchain-community langchain-core \
+pip install -qU python-dotenv langchain langchain-community langchain-core \
     langchain-text-splitters langchain_upstage oracledb faiss-cpu \
     langchain-classic openai pandas camelot-py[cv] PyMuPDF wikipedia_api \
     sentence-transformers rank_bm25
-You don’t need to run both requirements.txt and the Colab cell; choose one method depending on your environment.
+```
 
-4. API Keys and Configuration
-The notebook uses Upstage APIs via two mechanisms:
-	1	Upstage Embeddings    upstage_embeddings = UpstageEmbeddings(
-	2	    api_key=UPSTAGE_API_KEY,
-	3	    model="solar-embedding-1-large"
-	4	)
-	5	emb = UpstageEmbeddings(
-	6	    api_key=UPSTAGE_API_KEY,
-	7	    model="solar-embedding-1-large-passage"
-	8	)
-	9	  
-	10	Solar-Pro2 LLM via OpenAI-compatible client    from openai import OpenAI
-	11	
-	12	client = OpenAI(
-	13	    api_key=UPSTAGE_API_KEY,
-	14	    base_url="https://api.upstage.ai/v1"
-	15	)
-	16	llm_classifier = ChatUpstage(..., api_key=UPSTAGE_API_KEY, model="solar-pro2")
-	17	llm_solver     = ChatUpstage(..., api_key=UPSTAGE_API_KEY, model="solar-pro2")
-	18	  
-Recommended: use environment variables
-For safety (especially if you push to GitHub):
+Environment variables:
 
-export UPSTAGE_API_KEY="your-upstage-api-key"
-Then in the notebook (or a small config cell):
+```
+UPSTAGE_API_KEY=your_key_here
+OPENAI_API_KEY=your_key_here   # optional
+```
 
-import os
-UPSTAGE_API_KEY = os.getenv("UPSTAGE_API_KEY")
-assert UPSTAGE_API_KEY, "Please set UPSTAGE_API_KEY environment variable."
-In your local Colab copy you can hard-code UPSTAGE_API_KEY = "..." for convenience, but don’t commit that notebook to a public repo with the key included.
+---
 
-5. How to Run (Colab / Jupyter)
-	1	Open the notebook
-	◦	In Colab: upload final_v2.ipynb or click the “Open in Colab” badge (if present).
-	◦	Locally: open with Jupyter Lab / VSCode / Jupyter Notebook.
-	2	Set your API key
-	◦	Either via environment variable (recommended), or edit the cell that defines UPSTAGE_API_KEY.
-	3	Place input files
-	◦	Put ewha.pdf in the notebook’s working directory.
-	◦	Put dataset/testset.csv in ./dataset/.
-	◦	Ensure FAISS indices for each category exist under ./mmlu_category/<category>.
-	4	Run cells in order The typical flow inside the notebook is:
-	1	Install dependencies (for Colab).
-	2	Import libraries and set global constants (TESTSET_PATH, EWHA_PDF_PATH, etc.).
-	3	Load Ewha PDF → convert to Markdown → split → build two FAISS indices → build EnsembleRetriever → RetrievalQA (ensemble_qa).
-	4	Load category-wise FAISS indices for MMLU-Pro (vectorstore).
-	5	Define helper functions:
-	▪	classify_and_extract_keywords
-	▪	fetch_wiki_context
-	▪	build_context_for_solver
-	▪	solve_mmlu_with_rag_and_wiki
-	▪	solve_ewha_single, solve_mmlu_pro1_single, solve_mmlu_pro2_single
-	6	Load dataset/testset.csv.
-	7	Run the evaluation loop over all questions and export:
-	▪	testset_ewha_mmlu1.csv
-	▪	testset_ewha_mmlu2.csv.
+## 5. Usage
 
-6. Customization
-	•	Change number of voting samples For Ewha:    solve_ewha_single(prompt, qa_chain=ensemble_qa, n_vote=3)
-	•	   For MMLU-Pro:    solve_mmlu_pro1_single(prompt, outer_votes=3)
-	•	solve_mmlu_pro2_single(prompt, outer_votes=7)
-	•	  
-	•	Change retrieval depth Modify:    TOP_K_TEXTBOOK = 5
-	•	  
-	•	Adjust ensemble weights (Ewha) In the EnsembleRetriever:    retriever = EnsembleRetriever(
-	•	    retrievers=[big_retriever, small_retriever],
-	•	    weights=[0.3, 0.7]
-	•	)
-	•	   You can change weights to prioritize big- vs small-chunk retrieval differently.
-	•	Swap or fine-tune prompts Category-specific solver prompts are defined as large strings:
-	◦	SOLVER_PROMPT_LAW_TMPL
-	◦	SOLVER_PROMPT_PHILOSOPHY_TMPL
-	◦	SOLVER_PROMPT_PSYCHOLOGY_TMPL
-	◦	SOLVER_PROMPT_BUSINESS_TMPL
-	◦	SOLVER_PROMPT_HISTORY_TMPL
-	•	You can:
-	◦	Add few-shot examples,
-	◦	Tighten instructions,
-	◦	Adapt them to a different exam style.
+### 5.1 Ewha QA Example
 
-7. Notes & Limitations
-	•	The category FAISS indices (./mmlu_category/...) are assumed to exist. If you don’t have them, you must first:
-	◦	Collect domain-specific documents (textbook chapters, lecture notes, etc.).
-	◦	Build FAISS indices using UpstageEmbeddings("solar-embedding-1-large-passage").
-	•	Wikipedia retrieval depends on the stability of wikipediaapi and the availability of pages for the chosen keywords.
-	•	The notebook is currently oriented toward offline evaluation on a given CSV test set; for interactive use (e.g., web app), you would wrap the same pipeline in an API or UI layer.
+```python
+from src.ewha_preprocess import load_ewha_index
+from src.rag_retriever import ask_ewha
 
-8. Acknowledgements
-	•	Upstage Solar (Solar-Pro2, Solar-Embedding-1) for LLM and embedding models.
-	•	Wikipedia as a secondary knowledge source.
-	•	MMLU-Pro for the general task setup and domain taxonomy inspiration.
-	•	Ewha University regulations (학칙) for the Korean legal QA part.
+db = load_ewha_index()
+answer = ask_ewha("졸업학점 요건이 어떻게 되나요?", db)
+print(answer)
+```
+
+---
+
+### 5.2 MMLU-Pro Solver Example
+
+```python
+from src.mmlu_solver import solve_mmlu_question
+
+q = {
+    "question": "...",
+    "options": ["A ...", "B ...", "C ...", "D ..."],
+    "category": "law"
+}
+
+result = solve_mmlu_question(q, k=3)
+print(result["final_answer"])
+print(result["cot_samples"])
+```
+
+---
+
+## 6. Why Astute-RAG Instead of Category Prompts?
+
+기존 방식:  
+- 카테고리별 프롬프트만 사용하여 Solar LLM에 바로 질의
+
+문제점:  
+- 카테고리 간 편차 큼  
+- 단일 호출 불안정  
+- 증거 기반 reasoning 부족
+
+Astute-RAG 방식의 장점:
+- 모든 도메인을 **통합된 reasoning pipeline**으로 처리
+- Multi-sample CoT로 안정성 확보
+- Evidence filtering → 논리적 근거 강화
+- Option-wise scoring으로 답변 일관성 증가
+
+---
+
+## 7. Example Accuracy Table (Replace with real results)
+
+| Category       | API-only | Category Prompt | Astute-RAG |
+|----------------|----------|-----------------|------------|
+| Law            | 41%      | 48%             | **62%**    |
+| Philosophy     | 37%      | 42%             | **58%**    |
+| Psychology     | 45%      | 51%             | **63%**    |
+| Business/Econ  | 39%      | 46%             | **59%**    |
+| History        | 33%      | 41%             | **55%**    |
+
+---
+
+## 8. Future Work
+
+- Rerankers (ColBERT-lite, Jina)
+- Multi-vector Wikipedia retrieval
+- Category-aware tie-break rules
+- Self-RAG style verifiable CoT
+
+---
+
+## 9. Citation
+
+```
+@misc{ewha_mmlu_rag_2025,
+  title={Ewha + MMLU-Pro RAG Solver using Upstage Solar},
+  author={Kim, Jihwan},
+  year={2025}
+}
+```
+
+---
+
+## 10. Contact
+
+For questions or collaboration:  
+**Jihwan Kim**
