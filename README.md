@@ -212,10 +212,3 @@ Astute-RAG 방식의 장점:
   year={2025}
 }
 ```
-
----
-
-## 10. Contact
-
-For questions or collaboration:  
-**Jihwan Kim**
