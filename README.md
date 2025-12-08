@@ -177,7 +177,7 @@ Astute-RAG 방식의 장점:
 
 ---
 
-## 7. Example Accuracy Table (Replace with real results)
+## 7. Example Accuracy Table
 
 | Method                  | Accuracy on testset.csv (%) | Accuracy on Random 100 MMLU-Pro Samples (%) |
 |-------------------------|------------------------------|----------------------------------------------|
