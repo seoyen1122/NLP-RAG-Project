@@ -179,8 +179,15 @@ Astute-RAG 방식의 장점:
 
 ## 7. Example Accuracy Table
 
+### Ewha 학칙 
+ Method                  | Accuracy on testset.csv (%) | Accuracy on Random 20  Generated   Samples (%) |
+|-------------------------|------------------------------|----------------------------------------------| 
+| Majority Voting         | 88                           |                                            |
+| Max Accurac             | 96                           |                                            |
+
+
 | Method                  | Accuracy on testset.csv (%) | Accuracy on Random 100 MMLU-Pro Samples (%) |
-|-------------------------|------------------------------|----------------------------------------------|
+|-------------------------|------------------------------|----------------------------------------------| 
 | Category-specific Prompt | 80                           | 67                                           |
 | Astute RAG Style        | 80                           | 67                                           |
 
