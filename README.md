@@ -185,7 +185,7 @@ Astute-RAG 방식의 장점:
 | Majority Voting         | 88                           |                                            |
 | Max Accurac             | 96                           |                                            |
 
-
+### MMLU-Pro
 | Method                  | Accuracy on testset.csv (%) | Accuracy on Random 100 MMLU-Pro Samples (%) |
 |-------------------------|------------------------------|----------------------------------------------| 
 | Category-specific Prompt | 80                           | 67                                           |
